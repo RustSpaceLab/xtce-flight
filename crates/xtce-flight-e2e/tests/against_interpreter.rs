@@ -48,6 +48,16 @@ case!(byte_order, "byte_order");
 case!(arrays, "arrays");
 case!(aggregates, "aggregates");
 
+#[allow(dead_code, clippy::all, clippy::pedantic)]
+mod codegen_numeric_edges {
+    include!(concat!(env!("OUT_DIR"), "/codegen_numeric_edges.rs"));
+}
+
+#[allow(dead_code, clippy::all, clippy::pedantic)]
+mod codegen_byte_order {
+    include!(concat!(env!("OUT_DIR"), "/codegen_byte_order.rs"));
+}
+
 fn testdata(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../testdata")
@@ -1012,4 +1022,75 @@ fn emitted_ecss_crc16_ccitt_stamps_and_verifies_packets() {
 
     frame[3] ^= 0x01;
     assert!(!verify_crc16_ccitt(&frame));
+}
+
+#[test]
+fn xtce_codegen_bidirectional_encode_matches_xtce_flight() {
+    let numeric = numeric_edges::flight::NumericEdges {
+        pad_4: 0x0A,
+        f16_unaligned: 1.5,
+        f32_unaligned: 2.5,
+        f64_unaligned: 3.5,
+        s16_twos_unaligned: -1,
+        s16_signmag_unaligned: -2,
+        s16_ones_unaligned: -3,
+        u64_unaligned: u64::MAX,
+        u57_unaligned: 0x0001_2345_6789_ABCD,
+        s63_twos_unaligned: -4,
+        pad_4b: 0x05,
+        f16_aligned: 4.5,
+        f32_aligned: 5.5,
+        f64_aligned: 6.5,
+        s16_twos_aligned: -5,
+        s16_signmag_aligned: -6,
+        s16_ones_aligned: -7,
+        u64_aligned: 9,
+        s63_twos_aligned: -8,
+        pad_1: 1,
+    };
+    let mut flight_num = [0u8; numeric_edges::flight::NumericEdges::LEN];
+    numeric
+        .encode(&mut flight_num)
+        .expect("flight encodes numeric edges");
+    let decoded_num = codegen_numeric_edges::Numericedges::decode(&flight_num)
+        .expect("codegen decodes numeric edges");
+    let mut codegen_num = [0u8; codegen_numeric_edges::Numericedges::BYTE_LEN];
+    assert_eq!(
+        decoded_num
+            .encode(&mut codegen_num)
+            .expect("codegen encodes numeric edges"),
+        flight_num.len()
+    );
+    assert_eq!(codegen_num.as_slice(), flight_num.as_slice());
+
+    let bo = byte_order::flight::Telemetry {
+        u16_le: 0x1234,
+        u24_le: 0x0012_3456,
+        u32_le: 0x1234_5678,
+        u64_le: 0x1234_5678_9ABC_DEF0,
+        s16_le: -1234,
+        s32_le: -123_456,
+        f16_le: 1.5,
+        f32_le: 2.5,
+        f64_le: 3.5,
+        u8_le: 7,
+        nib: 5,
+        u16_le_odd: 0xBEEF,
+        pad_4: 0,
+        u16_be: 0xCAFE,
+        f32_be: -4.5,
+    };
+    let mut flight_bo = [0u8; byte_order::flight::Telemetry::LEN];
+    bo.encode(&mut flight_bo)
+        .expect("flight encodes byte order");
+    let decoded_bo =
+        codegen_byte_order::Telemetry::decode(&flight_bo).expect("codegen decodes byte order");
+    let mut codegen_bo = [0u8; codegen_byte_order::Telemetry::BYTE_LEN];
+    assert_eq!(
+        decoded_bo
+            .encode(&mut codegen_bo)
+            .expect("codegen encodes byte order"),
+        flight_bo.len()
+    );
+    assert_eq!(codegen_bo.as_slice(), flight_bo.as_slice());
 }

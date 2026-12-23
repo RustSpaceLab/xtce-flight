@@ -70,4 +70,23 @@ fn main() {
         std::fs::write(out_dir.join(format!("{module}_harness.rs")), harness)
             .unwrap_or_else(|error| panic!("{module}_harness.rs: {error}"));
     }
+
+    // Generate with `xtce-codegen` directly for cross-encoder byte-for-byte parity tests
+    // exercising `xtce-codegen`'s bidirectional `encode(&self, buf)`.
+    for (module, relative) in [
+        ("codegen_numeric_edges", "numeric_edges.xml"),
+        ("codegen_byte_order", "byte_order.xml"),
+    ] {
+        let path = testdata.join(relative);
+        let db = xtce_model::XtceDb::from_path(&path)
+            .unwrap_or_else(|error| panic!("codegen {relative}: {error}"));
+        let options = xtce_codegen::Options {
+            root: None,
+            source_label: Some(format!("testdata/{relative}")),
+        };
+        let source = xtce_codegen::generate(&db, &options)
+            .unwrap_or_else(|error| panic!("codegen {relative}: {error}"));
+        std::fs::write(out_dir.join(format!("{module}.rs")), source)
+            .unwrap_or_else(|error| panic!("{module}.rs: {error}"));
+    }
 }

@@ -1,7 +1,7 @@
 [package]
 name = "xtce-flight-nostd-probe"
 description = "Builds the generated flight code for a bare-metal target, with no std and no panic path"
-version = "0.3.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
@@ -16,7 +16,7 @@ path = "src/lib.rs"
 
 [build-dependencies]
 xtce-flight = { path = "../../crates/xtce-flight", default-features = false }
-xtce-model = { git = "https://github.com/RustSpaceLab/xtce-rs", rev = "c587748c040d45ff4bfa49be0ba61df833b3bc37" }
+xtce-model = { git = "https://github.com/RustSpaceLab/xtce-rs", rev = "1bae06fd14fd371983bb3dfe576027b58a8d7457" }
 
 [profile.release]
 opt-level = "z"

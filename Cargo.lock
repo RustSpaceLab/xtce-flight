@@ -236,8 +236,8 @@ dependencies = [
 
 [[package]]
 name = "xtce-codegen"
-version = "0.3.0"
-source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=c587748c040d45ff4bfa49be0ba61df833b3bc37#c587748c040d45ff4bfa49be0ba61df833b3bc37"
+version = "0.5.0"
+source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=1bae06fd14fd371983bb3dfe576027b58a8d7457#1bae06fd14fd371983bb3dfe576027b58a8d7457"
 dependencies = [
  "prettyplease",
  "proc-macro2",
@@ -249,8 +249,8 @@ dependencies = [
 
 [[package]]
 name = "xtce-decode"
-version = "0.3.0"
-source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=c587748c040d45ff4bfa49be0ba61df833b3bc37#c587748c040d45ff4bfa49be0ba61df833b3bc37"
+version = "0.5.0"
+source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=1bae06fd14fd371983bb3dfe576027b58a8d7457#1bae06fd14fd371983bb3dfe576027b58a8d7457"
 dependencies = [
  "thiserror",
  "xtce-model",
@@ -258,7 +258,7 @@ dependencies = [
 
 [[package]]
 name = "xtce-flight"
-version = "0.3.0"
+version = "0.5.0"
 dependencies = [
  "clap",
  "prettyplease",
@@ -272,8 +272,9 @@ dependencies = [
 
 [[package]]
 name = "xtce-flight-e2e"
-version = "0.3.0"
+version = "0.5.0"
 dependencies = [
+ "xtce-codegen",
  "xtce-decode",
  "xtce-flight",
  "xtce-model",
@@ -281,8 +282,8 @@ dependencies = [
 
 [[package]]
 name = "xtce-model"
-version = "0.3.0"
-source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=c587748c040d45ff4bfa49be0ba61df833b3bc37#c587748c040d45ff4bfa49be0ba61df833b3bc37"
+version = "0.5.0"
+source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=1bae06fd14fd371983bb3dfe576027b58a8d7457#1bae06fd14fd371983bb3dfe576027b58a8d7457"
 dependencies = [
  "quick-xml",
  "thiserror",
