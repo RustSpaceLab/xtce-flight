@@ -3,9 +3,9 @@
 # Fails if the generated flight code can panic.
 #
 # Not "does not call unwrap" — that is easy and nearly worthless. This builds the bare-metal
-# probe for a Cortex-M4F, emits the LLVM IR, and looks for any reference to `core::panicking`.
-# A single slice index with a runtime bound would put one there, and on a part with no
-# unwinder and no console a panic is a silent reset in flight.
+# probe for the given target (default: Cortex-M4F), emits the LLVM IR, and looks for any
+# reference to `core::panicking`. A single slice index with a runtime bound would put one
+# there, and on a part with no unwinder and no console a panic is a silent reset in flight.
 #
 # Usage: scripts/check-no-panic.sh [target]
 
@@ -14,14 +14,27 @@ set -euo pipefail
 target="${1:-thumbv7em-none-eabihf}"
 probe="$(cd "$(dirname "${BASH_SOURCE[0]}")/../probes/nostd" && pwd)"
 
-deps="${probe}/target/${target}/release/deps"
+# Ask Cargo where build artifacts live so both legacy (`target/<triple>/release/deps`) and
+# newer build-dir layouts work without hard-coding `deps/`.
+metadata="$(cargo metadata --manifest-path "${probe}/Cargo.toml" --no-deps --format-version 1 2>/dev/null || true)"
+build_dir="$(printf '%s' "${metadata}" | sed -n 's/.*"build_directory"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+if [[ -z "${build_dir}" ]]; then
+    build_dir="$(printf '%s' "${metadata}" | sed -n 's/.*"target_directory"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
+fi
+if [[ -z "${build_dir}" ]]; then
+    build_dir="${probe}/target"
+fi
+
+release_dir="${build_dir}/${target}/release"
 
 # An IR file left over from an earlier build would satisfy every check below while describing
 # code that is no longer what was compiled. Clearing them is not enough on its own: cargo
 # would then see an up-to-date crate and skip the rustc invocation that writes them. So the
 # probe's own artefacts go too, which forces a real compile. Its dependencies are left alone,
 # because they are all build-dependencies and rebuilding them proves nothing.
-rm -f "${deps}"/*.ll
+if [[ -d "${release_dir}" ]]; then
+    find "${release_dir}" -name '*.ll' -delete
+fi
 cargo clean \
     --manifest-path "${probe}/Cargo.toml" \
     --release \
@@ -35,12 +48,24 @@ cargo rustc \
     --target "${target}" \
     -- --emit=llvm-ir -C debuginfo=0
 
-count="$(find "${deps}" -name '*.ll' | wc -l | tr -d ' ')"
+search_dir="${release_dir}"
+if [[ ! -d "${search_dir}" ]]; then
+    search_dir="${build_dir}"
+fi
+
+ir_files=()
+if [[ -d "${search_dir}" ]]; then
+    while IFS= read -r line; do
+        [[ -n "${line}" ]] && ir_files+=("${line}")
+    done < <(find "${search_dir}" -name '*.ll')
+fi
+
+count="${#ir_files[@]}"
 if [[ "${count}" -ne 1 ]]; then
-    echo "expected exactly one IR file in ${deps}, found ${count}" >&2
+    echo "expected exactly one IR file in ${search_dir}, found ${count}" >&2
     exit 1
 fi
-ir="$(find "${deps}" -name '*.ll' -print -quit)"
+ir="${ir_files[0]}"
 
 # The probe's own entry points have to be in there, or the optimiser removed the very code
 # this is meant to inspect and a clean result would mean nothing.

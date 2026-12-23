@@ -14,6 +14,7 @@ path = "src/lib.rs"
 
 [build-dependencies]
 xtce-flight.workspace = true
+xtce-codegen.workspace = true
 xtce-model.workspace = true
 
 [dev-dependencies]

@@ -75,6 +75,37 @@ jobs:
       - name: No panic path
         run: ./scripts/check-no-panic.sh thumbv7em-none-eabihf
 
+  flight-riscv:
+    name: bare metal RISC-V, no panic
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.93.1
+        with:
+          components: clippy
+          targets: riscv32imac-unknown-none-elf
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target\nprobes/nostd -> target"
+
+      - name: Build for RISC-V (RV32IMAC)
+        run: >
+          cargo build --release
+          --manifest-path probes/nostd/Cargo.toml
+          --target riscv32imac-unknown-none-elf
+
+      - name: Clippy on the RISC-V bare-metal build
+        run: >
+          cargo clippy --release
+          --manifest-path probes/nostd/Cargo.toml
+          --target riscv32imac-unknown-none-elf
+          -- -D warnings
+
+      - name: No panic path (RISC-V)
+        run: ./scripts/check-no-panic.sh riscv32imac-unknown-none-elf
+
   latest:
     name: latest stable (advisory)
     runs-on: ubuntu-latest
