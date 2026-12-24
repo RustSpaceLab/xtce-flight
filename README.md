@@ -1,3 +1,5 @@
+[![RustSpaceLab](https://altanix.dev/mission-demo/og-preview.png)](https://altanix.dev/mission-demo/)
+
 # xtce-flight
 
 [![CI](https://github.com/RustSpaceLab/xtce-flight/actions/workflows/ci.yml/badge.svg)](https://github.com/RustSpaceLab/xtce-flight/actions/workflows/ci.yml)

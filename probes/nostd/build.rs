@@ -38,4 +38,23 @@ fn main() {
         std::fs::write(out_dir.join(format!("{module}.rs")), source)
             .unwrap_or_else(|error| panic!("{module}.rs: {error}"));
     }
+
+    // Generate with `xtce-codegen` directly so the bare-metal panic-free LLVM IR check
+    // audits both `decode` and bidirectional `encode(&self, buf)` paths.
+    for (module, relative) in [
+        ("codegen_numeric_edges", "numeric_edges.xml"),
+        ("codegen_byte_order", "byte_order.xml"),
+    ] {
+        let path = testdata.join(relative);
+        let db = xtce_model::XtceDb::from_path(&path)
+            .unwrap_or_else(|error| panic!("codegen {relative}: {error}"));
+        let options = xtce_codegen::Options {
+            root: None,
+            source_label: Some(format!("testdata/{relative}")),
+        };
+        let source = xtce_codegen::generate(&db, &options)
+            .unwrap_or_else(|error| panic!("codegen {relative}: {error}"));
+        std::fs::write(out_dir.join(format!("{module}.rs")), source)
+            .unwrap_or_else(|error| panic!("{module}.rs: {error}"));
+    }
 }
