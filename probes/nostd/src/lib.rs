@@ -63,6 +63,16 @@ pub mod aggregates {
     include!(concat!(env!("OUT_DIR"), "/aggregates.rs"));
 }
 
+#[allow(dead_code, clippy::all, clippy::pedantic)]
+pub mod codegen_numeric_edges {
+    include!(concat!(env!("OUT_DIR"), "/codegen_numeric_edges.rs"));
+}
+
+#[allow(dead_code, clippy::all, clippy::pedantic)]
+pub mod codegen_byte_order {
+    include!(concat!(env!("OUT_DIR"), "/codegen_byte_order.rs"));
+}
+
 /// Encodes a `NumericEdges` packet, exercising every numeric shape the emitter produces.
 #[inline(never)]
 pub fn encode_numeric_edges(out: &mut [u8]) -> usize {
@@ -381,4 +391,24 @@ pub fn stamp_and_verify_ecss_crc16(out: &mut [u8]) -> bool {
         return false;
     };
     crc != 0xFFFF || flight_shapes::verify_crc16_ccitt(out)
+}
+
+/// Decodes and re-encodes `numeric_edges` via `xtce-codegen`'s bidirectional API.
+#[inline(never)]
+#[must_use]
+pub fn codegen_round_trip_numeric_edges(data: &[u8], out: &mut [u8]) -> usize {
+    let Ok(packet) = codegen_numeric_edges::Numericedges::decode(data) else {
+        return 0;
+    };
+    packet.encode(out).unwrap_or(0)
+}
+
+/// Decodes and re-encodes `byte_order` via `xtce-codegen`'s bidirectional API.
+#[inline(never)]
+#[must_use]
+pub fn codegen_round_trip_byte_order(data: &[u8], out: &mut [u8]) -> usize {
+    let Ok(packet) = codegen_byte_order::Telemetry::decode(data) else {
+        return 0;
+    };
+    packet.encode(out).unwrap_or(0)
 }
