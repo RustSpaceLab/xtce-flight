@@ -412,3 +412,150 @@ pub fn codegen_round_trip_byte_order(data: &[u8], out: &mut [u8]) -> usize {
     };
     packet.encode(out).unwrap_or(0)
 }
+
+/// Runs a CCSDS 355.0-B-2 SDLS AES-128-GCM authenticated-encryption round trip
+/// (encrypt, GHASH tag generation, constant-time tag verification, decrypt, and
+/// anti-replay window update).
+#[inline(never)]
+#[must_use]
+pub fn sdls_aead_round_trip(
+    key: &[u8; xtce_pus::sdls::SDLS_KEY_LEN],
+    iv_salt: &[u8; xtce_pus::sdls::SDLS_IV_SALT_LEN],
+    aad: &[u8],
+    payload: &[u8],
+    secured: &mut [u8],
+    out: &mut [u8],
+) -> usize {
+    use xtce_pus::sdls::{SdlsSecurityAssociation, SdlsServiceType};
+
+    let mut tx = SdlsSecurityAssociation::new(
+        0x0001,
+        SdlsServiceType::AuthenticatedEncryption,
+        *key,
+        *iv_salt,
+    );
+    let mut rx = SdlsSecurityAssociation::new(
+        0x0001,
+        SdlsServiceType::AuthenticatedEncryption,
+        *key,
+        *iv_salt,
+    );
+    let Ok(secured_len) = tx.apply_security(aad, payload, secured) else {
+        return 0;
+    };
+    let Some(frame) = secured.get(..secured_len) else {
+        return 0;
+    };
+    rx.process_security(aad, frame, out).unwrap_or(0)
+}
+
+/// Runs a CCSDS 727.0-B-5 CFDP Class 1 full encode/parse/checksum-verify round trip
+/// covering `MetadataPdu`, `FileDataPdu`, `EofPdu`, and `CfdpReceiver<256>`.
+#[inline(never)]
+#[must_use]
+pub fn cfdp_class1_round_trip(file_data: &[u8], pdu_buf: &mut [u8]) -> u32 {
+    use xtce_pus::cfdp::{
+        CFDP_VERSION, CfdpConditionCode, CfdpDirection, CfdpHeader, CfdpMode, CfdpPduType,
+        CfdpReceiver, EofPdu, FileDataPdu, MetadataPdu, cfdp_checksum,
+    };
+
+    let Ok(file_size) = u32::try_from(file_data.len()) else {
+        return 0;
+    };
+    let header = CfdpHeader {
+        version: CFDP_VERSION,
+        pdu_type: CfdpPduType::FileDirective,
+        direction: CfdpDirection::TowardReceiver,
+        mode: CfdpMode::Unacknowledged,
+        crc_flag: false,
+        large_file_flag: false,
+        data_field_len: 0,
+        segmentation_control: false,
+        entity_id_len: 2,
+        seq_num_len: 2,
+        source_entity_id: 1,
+        transaction_seq_num: 1,
+        destination_entity_id: 2,
+    };
+    let mut rx = CfdpReceiver::<256>::new();
+
+    let meta = MetadataPdu {
+        closure_requested: false,
+        checksum_type: 0,
+        file_size,
+        source_filename: b"src.bin",
+        destination_filename: b"dst.bin",
+    };
+    let Ok(meta_len) = meta.encode_pdu(&header, pdu_buf) else {
+        return 0;
+    };
+    let Some(meta_bytes) = pdu_buf.get(..meta_len) else {
+        return 0;
+    };
+    let Ok((meta_hdr, meta_off)) = CfdpHeader::parse(meta_bytes) else {
+        return 0;
+    };
+    let Some(meta_body) =
+        meta_bytes.get(meta_off..meta_off.saturating_add(usize::from(meta_hdr.data_field_len)))
+    else {
+        return 0;
+    };
+    let Ok(parsed_meta) = MetadataPdu::parse(meta_body) else {
+        return 0;
+    };
+    if rx.ingest_metadata(&parsed_meta).is_err() {
+        return 0;
+    }
+
+    let fd = FileDataPdu {
+        offset: 0,
+        data: file_data,
+    };
+    let Ok(fd_len) = fd.encode_pdu(&header, pdu_buf) else {
+        return 0;
+    };
+    let Some(fd_bytes) = pdu_buf.get(..fd_len) else {
+        return 0;
+    };
+    let Ok((fd_hdr, fd_off)) = CfdpHeader::parse(fd_bytes) else {
+        return 0;
+    };
+    let Some(fd_body) =
+        fd_bytes.get(fd_off..fd_off.saturating_add(usize::from(fd_hdr.data_field_len)))
+    else {
+        return 0;
+    };
+    let Ok(parsed_fd) = FileDataPdu::parse(fd_body) else {
+        return 0;
+    };
+    if rx.ingest_file_data(&parsed_fd).is_err() {
+        return 0;
+    }
+
+    let eof = EofPdu {
+        condition_code: CfdpConditionCode::NoError as u8,
+        checksum: cfdp_checksum(0, file_data),
+        file_size,
+    };
+    let Ok(eof_len) = eof.encode_pdu(&header, pdu_buf) else {
+        return 0;
+    };
+    let Some(eof_bytes) = pdu_buf.get(..eof_len) else {
+        return 0;
+    };
+    let Ok((eof_hdr, eof_off)) = CfdpHeader::parse(eof_bytes) else {
+        return 0;
+    };
+    let Some(eof_body) =
+        eof_bytes.get(eof_off..eof_off.saturating_add(usize::from(eof_hdr.data_field_len)))
+    else {
+        return 0;
+    };
+    let Ok(parsed_eof) = EofPdu::parse(eof_body) else {
+        return 0;
+    };
+    match rx.finalize_eof(&parsed_eof) {
+        Ok((_bytes, checksum)) => checksum,
+        Err(_) => 0,
+    }
+}

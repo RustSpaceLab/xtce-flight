@@ -69,7 +69,7 @@ ir="${ir_files[0]}"
 
 # The probe's own entry points have to be in there, or the optimiser removed the very code
 # this is meant to inspect and a clean result would mean nothing.
-for symbol in encode_numeric_edges encode_status_report encode_beacon decode_jpss calibrate_all calibrate_in_context round_trip_command round_trip_little_endian round_trip_arrays round_trip_aggregates stamp_and_verify_ecss_crc16 codegen_round_trip_numeric_edges codegen_round_trip_byte_order; do
+for symbol in encode_numeric_edges encode_status_report encode_beacon decode_jpss calibrate_all calibrate_in_context round_trip_command round_trip_little_endian round_trip_arrays round_trip_aggregates stamp_and_verify_ecss_crc16 codegen_round_trip_numeric_edges codegen_round_trip_byte_order sdls_aead_round_trip cfdp_class1_round_trip; do
     if ! grep -q "${symbol}" "${ir}"; then
         echo "${symbol} is not in the emitted IR; the check would pass vacuously" >&2
         exit 1

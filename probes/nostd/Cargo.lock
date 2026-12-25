@@ -95,8 +95,8 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
 name = "xtce-codegen"
-version = "0.6.0"
-source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=6231db54afd8de05d644825284117e8985567fc4#6231db54afd8de05d644825284117e8985567fc4"
+version = "0.7.0"
+source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=283b5db050199a1ce0c91f9492887706c34aec1f#283b5db050199a1ce0c91f9492887706c34aec1f"
 dependencies = [
  "prettyplease",
  "proc-macro2",
@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "xtce-flight"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "prettyplease",
  "proc-macro2",
@@ -121,18 +121,24 @@ dependencies = [
 
 [[package]]
 name = "xtce-flight-nostd-probe"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "xtce-codegen",
  "xtce-flight",
  "xtce-model",
+ "xtce-pus",
 ]
 
 [[package]]
 name = "xtce-model"
-version = "0.6.0"
-source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=6231db54afd8de05d644825284117e8985567fc4#6231db54afd8de05d644825284117e8985567fc4"
+version = "0.7.0"
+source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=283b5db050199a1ce0c91f9492887706c34aec1f#283b5db050199a1ce0c91f9492887706c34aec1f"
 dependencies = [
  "quick-xml",
  "thiserror",
 ]
+
+[[package]]
+name = "xtce-pus"
+version = "0.7.0"
+source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=283b5db050199a1ce0c91f9492887706c34aec1f#283b5db050199a1ce0c91f9492887706c34aec1f"
