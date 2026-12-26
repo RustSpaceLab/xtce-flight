@@ -15,12 +15,12 @@ publish = false
 path = "src/lib.rs"
 
 [dependencies]
-xtce-pus = { git = "https://github.com/RustSpaceLab/xtce-rs", rev = "283b5db050199a1ce0c91f9492887706c34aec1f" }
+xtce-pus = { git = "https://github.com/RustSpaceLab/xtce-rs", rev = "44673b1a5a64d4707bc8b2b01b3872559cba1f28" }
 
 [build-dependencies]
 xtce-flight = { path = "../../crates/xtce-flight", default-features = false }
-xtce-codegen = { git = "https://github.com/RustSpaceLab/xtce-rs", rev = "283b5db050199a1ce0c91f9492887706c34aec1f" }
-xtce-model = { git = "https://github.com/RustSpaceLab/xtce-rs", rev = "283b5db050199a1ce0c91f9492887706c34aec1f" }
+xtce-codegen = { git = "https://github.com/RustSpaceLab/xtce-rs", rev = "44673b1a5a64d4707bc8b2b01b3872559cba1f28" }
+xtce-model = { git = "https://github.com/RustSpaceLab/xtce-rs", rev = "44673b1a5a64d4707bc8b2b01b3872559cba1f28" }
 
 [profile.release]
 opt-level = "z"
