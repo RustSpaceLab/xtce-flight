@@ -711,3 +711,34 @@ pub fn pus_hil_and_cltu_round_trip(
         .unwrap_or(0)
         .saturating_add(corrected)
 }
+
+/// Runs a CCSDS 131.0-B-5 CADU RS(255,223) encode, error-injection, pseudo-derandomize,
+/// and decode round trip exercising `encode_cadu_rs255_223` and `decode_cadu_rs255_223`.
+#[inline(never)]
+#[must_use]
+pub fn cadu_rs255_223_round_trip(
+    msg: &[u8; xtce_pus::coding::RS_K],
+    cadu_buf: &mut [u8; xtce_pus::coding::CADU_RS255_LEN],
+    decoded_msg: &mut [u8; xtce_pus::coding::RS_K],
+    error_offsets: &[usize],
+    error_mask: u8,
+) -> usize {
+    use xtce_pus::coding::{CADU_ASM, decode_cadu_rs255_223, encode_cadu_rs255_223};
+
+    encode_cadu_rs255_223(msg, cadu_buf);
+
+    for &offset in error_offsets {
+        if let Some(byte) = CADU_ASM
+            .len()
+            .checked_add(offset)
+            .and_then(|pos| cadu_buf.get_mut(pos))
+        {
+            *byte ^= error_mask;
+        }
+    }
+
+    let Ok(corrected) = decode_cadu_rs255_223(cadu_buf, decoded_msg) else {
+        return 0;
+    };
+    if decoded_msg == msg { corrected } else { 0 }
+}
