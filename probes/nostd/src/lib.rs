@@ -559,3 +559,155 @@ pub fn cfdp_class1_round_trip(file_data: &[u8], pdu_buf: &mut [u8]) -> u32 {
         Err(_) => 0,
     }
 }
+
+/// Runs a CCSDS 232.1-B-2 COP-1 Go-Back-N round trip exercising `Farm1State`,
+/// `Fop1State<8>`, `accept_ad_frame`, `build_clcw`, `process_clcw`,
+/// `accept_bc_unlock`, and `apply_unlock_complete`.
+#[inline(never)]
+#[must_use]
+pub fn cop1_fop_farm_round_trip(vcid: u8, window: u8, lockout_ns: u8) -> u8 {
+    use xtce_pus::cop1::{Farm1Decision, Farm1State, Fop1Action, Fop1State};
+
+    let Ok(mut farm) = Farm1State::new(vcid, window, window) else {
+        return 0xFF;
+    };
+    let mut fop: Fop1State<8> = Fop1State::new(window, 3);
+
+    let Ok(ns0) = fop.send_ad_frame() else {
+        return 0xFE;
+    };
+    let Ok(ns1) = fop.send_ad_frame() else {
+        return 0xFD;
+    };
+
+    let mut acc = 0u8;
+    if matches!(farm.accept_ad_frame(ns0), Farm1Decision::Accepted { .. }) {
+        acc = acc.wrapping_add(1);
+    }
+    if matches!(farm.accept_ad_frame(ns1), Farm1Decision::Accepted { .. }) {
+        acc = acc.wrapping_add(1);
+    }
+
+    let clcw_ack = farm.build_clcw();
+    if matches!(fop.process_clcw(&clcw_ack), Fop1Action::Acknowledged { .. }) {
+        acc = acc.wrapping_add(1);
+    }
+
+    if matches!(
+        farm.accept_ad_frame(lockout_ns),
+        Farm1Decision::LockoutEntered { .. }
+    ) {
+        let clcw_lock = farm.build_clcw();
+        if matches!(
+            fop.process_clcw(&clcw_lock),
+            Fop1Action::LockoutDetected { .. }
+        ) {
+            farm.accept_bc_unlock();
+            let clcw_unlock = farm.build_clcw();
+            fop.apply_unlock_complete(clcw_unlock.report_value);
+            acc = acc.wrapping_add(clcw_unlock.farm_b_counter);
+        }
+    }
+
+    acc.wrapping_add(fop.nn_r()).wrapping_add(farm.v_r())
+}
+
+/// Runs a CCSDS uplink framing, BCH(63,56) SEC-DED, SipHash-2-4 telecommand
+/// authentication, and ECSS PUS-C HIL responder round trip exercising
+/// `PusResponder`, `encode_tc`, `encode_tc_frame`, `encode_cltu`,
+/// `decode_cltu`, `bch63_56_decode`, and `TcSecurityGate`.
+#[inline(never)]
+#[must_use]
+pub fn pus_hil_and_cltu_round_trip(
+    key: &[u8; xtce_pus::security::AUTH_KEY_LEN],
+    service_subtype: u16,
+    app_data: &[u8],
+    tc_buf: &mut [u8],
+    frame_buf: &mut [u8],
+    cltu_buf: &mut [u8],
+    decoded_buf: &mut [u8],
+) -> usize {
+    use xtce_pus::ccsds_link::{
+        BCH_CODEBLOCK_LEN, CLTU_START_SEQ, TC_PRIMARY_HEADER_LEN, TcFrameHeader, bch63_56_decode,
+        decode_cltu, encode_cltu, encode_tc_frame,
+    };
+    use xtce_pus::hil::{MAX_HIL_FRAME_LEN, PusResponder};
+    use xtce_pus::packet::{AckFlags, TcParams, encode_tc};
+    use xtce_pus::security::TcSecurityGate;
+
+    let [service, subtype] = service_subtype.to_be_bytes();
+    let mut gate = TcSecurityGate::new(*key);
+    let Ok(verified_payload) = gate.verify_and_strip(app_data) else {
+        return 0;
+    };
+
+    let Ok(tc_len) = encode_tc(
+        &TcParams {
+            apid: 0x010,
+            sequence_count: 1,
+            ack: AckFlags::ACCEPT_AND_COMPLETE,
+            service,
+            subtype,
+            source_id: 0x0042,
+        },
+        verified_payload,
+        tc_buf,
+    ) else {
+        return 0;
+    };
+    let Some(tc_bytes) = tc_buf.get(..tc_len) else {
+        return 0;
+    };
+
+    let header = TcFrameHeader {
+        version: 0,
+        bypass_flag: false,
+        control_command_flag: false,
+        spacecraft_id: 0x0155,
+        virtual_channel_id: 1,
+        frame_length: 0,
+        frame_sequence_number: 0,
+    };
+    let Ok(frame_len) = encode_tc_frame(&header, tc_bytes, true, frame_buf) else {
+        return 0;
+    };
+    let Some(frame_bytes) = frame_buf.get(..frame_len) else {
+        return 0;
+    };
+
+    let Ok(cltu_len) = encode_cltu(frame_bytes, cltu_buf) else {
+        return 0;
+    };
+    let Some(cltu_bytes) = cltu_buf.get_mut(..cltu_len) else {
+        return 0;
+    };
+    let bch_start = CLTU_START_SEQ.len();
+    if let Some(bch_end) = bch_start.checked_add(BCH_CODEBLOCK_LEN) {
+        if let Some(block_slice) = cltu_bytes.get_mut(bch_start..bch_end) {
+            if let Ok(block_arr) = <&mut [u8; BCH_CODEBLOCK_LEN]>::try_from(block_slice) {
+                let _ = bch63_56_decode(block_arr);
+            }
+        }
+    }
+
+    let Ok((decoded_len, corrected)) = decode_cltu(cltu_bytes, decoded_buf) else {
+        return 0;
+    };
+    let Some(decoded_tc_frame) = decoded_buf.get(..decoded_len) else {
+        return 0;
+    };
+    let Some(after_hdr) = decoded_tc_frame.get(TC_PRIMARY_HEADER_LEN..) else {
+        return 0;
+    };
+    let Some(rx_tc) = after_hdr.get(..tc_len) else {
+        return 0;
+    };
+
+    let mut responder = PusResponder::new(0x010, 0x0001);
+    let mut out_frames = [[0u8; MAX_HIL_FRAME_LEN]; 4];
+    let mut out_lens = [0usize; 4];
+    responder
+        .process_telecommand(rx_tc, &mut out_frames, &mut out_lens)
+        .unwrap_or(0)
+        .saturating_add(corrected)
+}
