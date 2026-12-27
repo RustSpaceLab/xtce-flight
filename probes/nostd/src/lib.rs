@@ -742,3 +742,191 @@ pub fn cadu_rs255_223_round_trip(
     };
     if decoded_msg == msg { corrected } else { 0 }
 }
+
+fn cfdp_body_slice(buf: &[u8], wire_len: usize) -> Option<&[u8]> {
+    let pdu = buf.get(..wire_len)?;
+    let (hdr, off) = xtce_pus::cfdp::CfdpHeader::parse(pdu).ok()?;
+    pdu.get(off..off.saturating_add(usize::from(hdr.data_field_len)))
+}
+
+fn retransmit_cfdp_gaps(
+    rx: &mut xtce_pus::cfdp::CfdpClass2Receiver<256, 8>,
+    file_data: &[u8],
+    header: &xtce_pus::cfdp::CfdpHeader,
+    pdu_buf: &mut [u8],
+) -> bool {
+    use xtce_pus::cfdp::{CfdpClass2Sender, FileDataPdu};
+
+    let mut missing = [(0u32, 0u32); 8];
+    let gap_count = rx.collect_missing_segments(&mut missing);
+    let Some(gaps) = missing.get(..gap_count) else {
+        return false;
+    };
+    for &(seg_start, seg_end) in gaps {
+        let mut cursor = seg_start;
+        while cursor < seg_end {
+            let Ok((wire_len, next)) =
+                CfdpClass2Sender::retransmit_gap(file_data, cursor, seg_end, 32, header, pdu_buf)
+            else {
+                return false;
+            };
+            if next <= cursor {
+                return false;
+            }
+            let Some(Ok(fd)) = cfdp_body_slice(pdu_buf, wire_len).map(FileDataPdu::parse) else {
+                return false;
+            };
+            if rx.ingest_file_data(&fd).is_err() {
+                return false;
+            }
+            cursor = next;
+        }
+    }
+    true
+}
+
+/// Runs a CCSDS 727.0-B-5 CFDP Class 2 (acknowledged) round trip exercising
+/// `CfdpClass2Receiver<256, 8>` and `CfdpClass2Sender`: drops the middle chunk,
+/// then drives `EOF` -> `ACK(EOF)` -> `collect_missing_segments` -> `retransmit_gap`
+/// -> `try_complete` -> `FinishedPdu` -> `ACK(Finished)`.
+#[inline(never)]
+#[must_use]
+pub fn cfdp_class2_round_trip(
+    file_data: &[u8],
+    gap_start: usize,
+    gap_end: usize,
+    pdu_buf: &mut [u8],
+) -> bool {
+    use xtce_pus::cfdp::{
+        AckPdu, CFDP_VERSION, CfdpClass2Receiver, CfdpClass2Sender, CfdpConditionCode,
+        CfdpDirection, CfdpHeader, CfdpMode, CfdpPduType, EofPdu, FileDataPdu, FinishedPdu,
+        MetadataPdu, cfdp_checksum,
+    };
+
+    let Ok(file_size) = u32::try_from(file_data.len()) else {
+        return false;
+    };
+    let (Some(first), Some(last), Ok(last_off)) = (
+        file_data.get(..gap_start),
+        file_data.get(gap_end..),
+        u32::try_from(gap_end),
+    ) else {
+        return false;
+    };
+    let header = CfdpHeader {
+        version: CFDP_VERSION,
+        pdu_type: CfdpPduType::FileDirective,
+        direction: CfdpDirection::TowardReceiver,
+        mode: CfdpMode::Acknowledged,
+        crc_flag: false,
+        large_file_flag: false,
+        data_field_len: 0,
+        segmentation_control: false,
+        entity_id_len: 2,
+        seq_num_len: 2,
+        source_entity_id: 1,
+        transaction_seq_num: 1,
+        destination_entity_id: 2,
+    };
+    let mut rx = CfdpClass2Receiver::<256, 8>::new();
+    let mut tx = CfdpClass2Sender::new();
+    let meta = MetadataPdu {
+        closure_requested: true,
+        checksum_type: 0,
+        file_size,
+        source_filename: b"src.bin",
+        destination_filename: b"dst.bin",
+    };
+    if rx.ingest_metadata(&meta).is_err()
+        || rx
+            .ingest_file_data(&FileDataPdu {
+                offset: 0,
+                data: first,
+            })
+            .is_err()
+        || rx
+            .ingest_file_data(&FileDataPdu {
+                offset: last_off,
+                data: last,
+            })
+            .is_err()
+    {
+        return false;
+    }
+
+    let eof = EofPdu {
+        condition_code: CfdpConditionCode::NoError as u8,
+        checksum: cfdp_checksum(0, file_data),
+        file_size,
+    };
+    let Ok(eof_ack) = rx.ingest_eof(&eof) else {
+        return false;
+    };
+    let Ok(ack_len) = eof_ack.encode_pdu(&header, pdu_buf) else {
+        return false;
+    };
+    let Some(Ok(parsed_eof_ack)) = cfdp_body_slice(pdu_buf, ack_len).map(AckPdu::parse) else {
+        return false;
+    };
+    if tx.ingest_eof_ack(&parsed_eof_ack).is_err()
+        || !retransmit_cfdp_gaps(&mut rx, file_data, &header, pdu_buf)
+    {
+        return false;
+    }
+
+    let Ok(Some(finished)) = rx.try_complete() else {
+        return false;
+    };
+    let Ok(fin_len) = finished.encode_pdu(&header, pdu_buf) else {
+        return false;
+    };
+    let Some(Ok(parsed_fin)) = cfdp_body_slice(pdu_buf, fin_len).map(FinishedPdu::parse) else {
+        return false;
+    };
+    let Ok(fin_ack) = tx.ingest_finished(&parsed_fin) else {
+        return false;
+    };
+    let Ok(fin_ack_len) = fin_ack.encode_pdu(&header, pdu_buf) else {
+        return false;
+    };
+    let Some(Ok(parsed_fin_ack)) = cfdp_body_slice(pdu_buf, fin_ack_len).map(AckPdu::parse) else {
+        return false;
+    };
+    if rx.ingest_finished_ack(&parsed_fin_ack).is_err() {
+        return false;
+    }
+    rx.is_complete() && tx.is_complete()
+}
+
+/// Runs a CCSDS 131.0-B-5 depth-5 interleaved CADU RS(255,223) encode, contiguous
+/// burst-error injection, and decode round trip exercising `encode_cadu_interleaved`
+/// and `decode_cadu_interleaved`.
+#[inline(never)]
+#[must_use]
+pub fn cadu_interleaved_i5_round_trip(
+    msg: &[u8; xtce_pus::coding::RS_I5_MSG_LEN],
+    cadu_buf: &mut [u8; xtce_pus::coding::CADU_RS255_I5_LEN],
+    decoded_msg: &mut [u8; xtce_pus::coding::RS_I5_MSG_LEN],
+    burst_offset: usize,
+    burst_len: usize,
+    error_mask: u8,
+) -> usize {
+    use xtce_pus::coding::{CADU_ASM, decode_cadu_interleaved, encode_cadu_interleaved};
+
+    if encode_cadu_interleaved(5, msg, cadu_buf).is_err() {
+        return 0;
+    }
+
+    let start = CADU_ASM.len().saturating_add(burst_offset);
+    let end = start.saturating_add(burst_len);
+    if let Some(burst) = cadu_buf.get_mut(start..end) {
+        for byte in burst {
+            *byte ^= error_mask;
+        }
+    }
+
+    let Ok(corrected) = decode_cadu_interleaved(5, cadu_buf, decoded_msg) else {
+        return 0;
+    };
+    if decoded_msg == msg { corrected } else { 0 }
+}
