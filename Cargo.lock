@@ -237,7 +237,7 @@ dependencies = [
 [[package]]
 name = "xtce-codegen"
 version = "0.7.0"
-source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=7b2263cabbd67ed65efd76a0de370525fa8fff89#7b2263cabbd67ed65efd76a0de370525fa8fff89"
+source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=6e27fe45cf8af8e2e4efdf098ddbdcb749c2e722#6e27fe45cf8af8e2e4efdf098ddbdcb749c2e722"
 dependencies = [
  "prettyplease",
  "proc-macro2",
@@ -250,7 +250,7 @@ dependencies = [
 [[package]]
 name = "xtce-decode"
 version = "0.7.0"
-source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=7b2263cabbd67ed65efd76a0de370525fa8fff89#7b2263cabbd67ed65efd76a0de370525fa8fff89"
+source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=6e27fe45cf8af8e2e4efdf098ddbdcb749c2e722#6e27fe45cf8af8e2e4efdf098ddbdcb749c2e722"
 dependencies = [
  "thiserror",
  "xtce-model",
@@ -283,7 +283,7 @@ dependencies = [
 [[package]]
 name = "xtce-model"
 version = "0.7.0"
-source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=7b2263cabbd67ed65efd76a0de370525fa8fff89#7b2263cabbd67ed65efd76a0de370525fa8fff89"
+source = "git+https://github.com/RustSpaceLab/xtce-rs?rev=6e27fe45cf8af8e2e4efdf098ddbdcb749c2e722#6e27fe45cf8af8e2e4efdf098ddbdcb749c2e722"
 dependencies = [
  "quick-xml",
  "thiserror",
